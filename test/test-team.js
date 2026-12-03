@@ -10,7 +10,7 @@ function t(name, fn) {
 const at = (g, r, c) => Object.values(g.pieces).find((p) => p.alive && p.r === r && p.c === c);
 // posizione vuota con soli i quattro Re nelle case di partenza (più i pezzi che servono)
 function bare(extra) {
-  const g = T.newGame({ randomTypes: false });
+  const g = T.newGame({ quick: true, noTypes: true });
   for (const p of Object.values(g.pieces)) if (p.role !== 're') p.alive = false;
   for (const e of extra || []) {
     const id = e.id || ('x' + Object.keys(g.pieces).length);
@@ -29,7 +29,7 @@ t('la scacchiera ha 160 caselle valide, senza angoli', () => {
 });
 
 t('posizione iniziale come in foto: 16 pezzi a testa, tutti su caselle valide e senza sovrapposizioni', () => {
-  const g = T.newGame();
+  const g = T.newGame({ quick: true });
   const seen = new Set();
   for (const s of T.TURN_ORDER) assert.strictEqual(Object.values(g.pieces).filter((p) => p.color === s).length, 16);
   for (const p of Object.values(g.pieces)) {
@@ -45,7 +45,7 @@ t('posizione iniziale come in foto: 16 pezzi a testa, tutti su caselle valide e 
 });
 
 t('tipi a caso: ogni giocatore ha 15 tipi (2 per tipo, uno escluso) e il Re senza tipo', () => {
-  const g = T.newGame();
+  const g = T.newGame({ quick: true });
   for (const s of T.TURN_ORDER) {
     const mine = Object.values(g.pieces).filter((p) => p.color === s);
     assert.ok(mine.filter((p) => p.role !== 're').every((p) => p.type));
@@ -59,7 +59,7 @@ t('squadre laterali e turni alternati: Rosso, Verde, Blu, Giallo', () => {
   assert.strictEqual(T.teamOf('S'), T.teamOf('W'));
   assert.strictEqual(T.teamOf('N'), T.teamOf('E'));
   assert.notStrictEqual(T.teamOf('S'), T.teamOf('N'));
-  const g = T.newGame();
+  const g = T.newGame({ quick: true });
   assert.strictEqual(g.turn, 'S');
   assert.strictEqual(T.move(g, 'S', 'S8', 11, 3), null);
   assert.strictEqual(g.turn, 'E');
@@ -226,14 +226,14 @@ t('promozione: il pedone all\'11ª fila diventa Cavallo con HP pieni', () => {
 });
 
 t('arrendersi: vince l\'altra squadra', () => {
-  const g = T.newGame();
+  const g = T.newGame({ quick: true });
   assert.strictEqual(T.resign(g, 'W'), null);
   assert.strictEqual(g.phase, 'over'); assert.strictEqual(g.winner, 'B');
 });
 
 t('partite a caso: 40 partite con mosse casuali finiscono senza errori e ogni mossa è accettata', () => {
   for (let n = 0; n < 40; n++) {
-    const g = T.newGame();
+    const g = T.newGame({ quick: true });
     let plies = 0;
     while (g.phase === 'play' && plies < 1500) {
       const seat = g.turn;
@@ -246,6 +246,280 @@ t('partite a caso: 40 partite con mosse casuali finiscono senza errori e ogni mo
       // nessun Re colpito, nessun pezzo fuori scacchiera, nessuna sovrapposizione
       const seen = new Set();
       for (const p of Object.values(g.pieces)) if (p.alive) { assert.ok(T.inb(p.r, p.c)); const k = p.r + ',' + p.c; assert.ok(!seen.has(k)); seen.add(k); assert.ok(g.alive[p.color]); }
+      plies++;
+    }
+  }
+});
+
+
+// ---------- draft, strumenti, promozione ----------
+const S = require('../public/shared.js');
+const withItems = (g, seat, list) => { g.items[seat] = list.slice(); return g; };
+const useOk = (g, seat, a) => assert.strictEqual(T.useItem(g, seat, a), null);
+
+t('draft: serpentina a 4 (Rosso, Verde, Blu, Giallo, Giallo, Blu, Verde, Rosso…), 60 scelte, max 2 per tipo', () => {
+  const g = T.newGame();
+  assert.strictEqual(g.phase, 'draft');
+  const order = []; for (let i = 0; i < 16; i++) order.push(T.draftTurn(i));
+  assert.deepStrictEqual(order.slice(0, 8), ['S', 'E', 'W', 'N', 'N', 'W', 'E', 'S']);
+  assert.strictEqual(T.draftTurn(59), 'N'); // chi muove per ultimo sceglie per ultimo
+  assert.ok(T.draftPick(g, 'E', 'E0', 'fuoco')); // non è il suo turno
+  assert.strictEqual(T.draftPick(g, 'S', 'S0', 'fuoco'), null);
+  assert.strictEqual(g.turn, 'E');
+  assert.ok(T.draftPick(g, 'E', 'E4', 'fuoco')); // il Re non ha tipo
+  assert.ok(T.draftPick(g, 'E', 'S1', 'fuoco')); // pezzo di un altro
+  assert.ok(T.draftPick(g, 'E', 'E0', 'inesistente'));
+});
+
+t('draft completo: ogni giocatore assegna 15 tipi, max 2 per tipo, poi si passa agli strumenti', () => {
+  const g = T.newGame();
+  let n = 0;
+  while (g.phase === 'draft') {
+    const seat = g.turn;
+    const untyped = Object.values(g.pieces).filter((p) => p.color === seat && p.role !== 're' && !p.type);
+    const cnt = T.typeCounts(g, seat);
+    const type = S.TYPES.find((x) => cnt[x] < 2);
+    assert.strictEqual(T.draftPick(g, seat, untyped[0].id, type), null);
+    n++;
+  }
+  assert.strictEqual(n, 60);
+  assert.strictEqual(g.phase, 'items');
+  for (const s of T.TURN_ORDER) assert.ok(Object.values(T.typeCounts(g, s)).every((x) => x <= 2));
+  // limite di 2 per tipo
+  const g2 = T.newGame();
+  assert.strictEqual(T.draftPick(g2, 'S', 'S0', 'fuoco'), null); g2.turn = 'S';
+  assert.strictEqual(T.draftPick(g2, 'S', 'S1', 'fuoco'), null); g2.turn = 'S';
+  assert.ok(T.draftPick(g2, 'S', 'S2', 'fuoco'));
+});
+
+t('strumenti iniziali: 3 a testa nell\'ordine Rosso, Verde, Blu, Giallo, con i limiti del kit', () => {
+  const g = T.newGame({ randomTypes: true });
+  assert.strictEqual(g.phase, 'items');
+  assert.strictEqual(T.itemsSeat(g), 'S');
+  assert.ok(T.setItems(g, 'E', ['pozione', 'pozione', 'pozione'])); // non tocca a lui
+  assert.ok(T.setItems(g, 'S', ['pozione', 'pozione'])); // ne servono 3
+  assert.ok(T.setItems(g, 'S', ['scudo', 'scudo', 'pozione'])); // Scudo al massimo 1
+  assert.strictEqual(T.setItems(g, 'S', ['pozione', 'pozione', 'pozione']), null);
+  assert.strictEqual(T.itemsSeat(g), 'E');
+  assert.strictEqual(g.phase, 'items');
+  T.setItems(g, 'E', ['bomba', 'cristallo', 'scudo']); T.setItems(g, 'W', ['cambio', 'cambio', 'pozione']);
+  assert.strictEqual(g.phase, 'items');
+  assert.strictEqual(T.setItems(g, 'N', ['paralisi', 'bomba', 'bomba']), null);
+  assert.strictEqual(g.phase, 'play'); assert.strictEqual(g.turn, 'S');
+});
+
+t('Pozione: +5 HP, solo ai propri pezzi feriti; costa il turno', () => {
+  const g = withItems(bare([{ color: 'S', role: 'torre', hp: 3, r: 8, c: 5 }]), 'S', ['pozione']);
+  g.pieces[P(g, 'S', 'torre').id].maxHp = 8;
+  const id = P(g, 'S', 'torre').id;
+  assert.ok(T.useItem(g, 'W', { item: 'pozione', id })); // non è il suo turno
+  assert.strictEqual(T.useItem(g, 'S', { item: 'pozione', id }), null);
+  assert.strictEqual(g.pieces[id].hp, 8);
+  assert.strictEqual(g.turn, 'E');
+  assert.deepStrictEqual(g.items.S, []);
+});
+
+t('Pozione e Cristallo non si usano sul pezzo del compagno', () => {
+  const g = withItems(bare([{ color: 'W', role: 'torre', hp: 3, r: 8, c: 2 }]), 'S', ['pozione', 'cristallo']);
+  const id = P(g, 'W', 'torre').id;
+  assert.ok(T.useItem(g, 'S', { item: 'pozione', id }));
+  assert.ok(T.useItem(g, 'S', { item: 'cristallo', id }));
+});
+
+t('Cristallo: il prossimo attacco fa ×1,5 e poi si consuma', () => {
+  const g = withItems(bare([
+    { color: 'S', role: 'cavallo', type: 'fuoco', hp: 7, atk: 4, r: 8, c: 5 },
+    { color: 'N', role: 'torre', type: 'psico', hp: 20, atk: 5, r: 6, c: 4 },
+  ]), 'S', ['cristallo']);
+  const a = P(g, 'S', 'cavallo');
+  useOk(g, 'S', { item: 'cristallo', id: a.id });
+  assert.strictEqual(a.boost, true);
+  g.turn = 'S';
+  const m = T.legalMoves(g, 'S')[a.id].find((x) => x.r === 6 && x.c === 4);
+  assert.strictEqual(m.dmg, 6); // 4 × 1,5
+  assert.strictEqual(T.move(g, 'S', a.id, 6, 4), null);
+  assert.strictEqual(a.boost, false);
+});
+
+t('Scudo (gratuito): blocca il prossimo attacco, il pezzo protetto non muove, una sola azione gratuita per turno', () => {
+  const g = withItems(bare([
+    { color: 'S', role: 'cavallo', type: 'fuoco', hp: 7, atk: 4, r: 8, c: 5 }, { color: 'S', role: 'torre', hp: 8, atk: 5, r: 9, c: 9 },
+    { color: 'N', role: 'torre', type: 'erba', hp: 20, atk: 5, r: 6, c: 4 },
+  ]), 'S', ['scudo', 'paralisi']);
+  g.items.S = ['scudo', 'scudo', 'paralisi'];
+  const k = P(g, 'S', 'cavallo');
+  useOk(g, 'S', { item: 'scudo', id: P(g, 'S', 'torre').id });
+  assert.strictEqual(g.turn, 'S'); // gratuita: tocca ancora a lui
+  assert.ok(T.useItem(g, 'S', { item: 'paralisi', id: P(g, 'N', 'torre').id })); // seconda azione gratuita: no
+  const rook = P(g, 'S', 'torre');
+  assert.ok(T.move(g, 'S', rook.id, 9, 8)); // il pezzo con lo Scudo non muove
+  assert.strictEqual(T.move(g, 'S', k.id, 6, 4), null);
+  assert.strictEqual(g.turn, 'E');
+});
+
+t('Scudo: un attacco contro un pezzo protetto viene bloccato (e anche la Bomba)', () => {
+  const g = withItems(bare([
+    { color: 'S', role: 'cavallo', type: 'fuoco', hp: 7, atk: 4, r: 8, c: 5 },
+    { color: 'N', role: 'torre', type: 'erba', hp: 8, atk: 5, r: 6, c: 4 },
+  ]), 'S', []);
+  const d = P(g, 'N', 'torre'); d.shield = true;
+  g.items.S = ['bomba'];
+  const a = P(g, 'S', 'cavallo');
+  assert.strictEqual(T.move(g, 'S', a.id, 6, 4), null);
+  assert.strictEqual(d.shield, false); assert.strictEqual(d.hp, 8); assert.strictEqual(a.r, 8);
+  d.shield = true; g.turn = 'S';
+  useOk(g, 'S', { item: 'bomba', id: d.id });
+  assert.strictEqual(d.shield, false); assert.strictEqual(d.hp, 8);
+});
+
+t('Bomba: 3 danni a un pezzo di una squadra nemica (anche di lato), mai al compagno né al Re', () => {
+  const g = withItems(bare([
+    { color: 'E', role: 'torre', hp: 8, r: 8, c: 8 }, { color: 'W', role: 'torre', hp: 8, r: 9, c: 2 },
+  ]), 'S', ['bomba', 'bomba', 'bomba']);
+  assert.ok(T.useItem(g, 'S', { item: 'bomba', id: P(g, 'W', 'torre').id }));
+  assert.ok(T.useItem(g, 'S', { item: 'bomba', id: P(g, 'N', 're').id }));
+  useOk(g, 'S', { item: 'bomba', id: P(g, 'E', 'torre').id });
+  assert.strictEqual(P(g, 'E', 'torre').hp, 5);
+});
+
+t('Paralisi (gratuita): il pezzo nemico non muove e non dà scacco, e riprende dopo il suo turno', () => {
+  const g = withItems(bare([{ color: 'E', role: 'torre', r: 5, c: 7, hp: 8 }]), 'S', ['paralisi']);
+  assert.strictEqual(T.inCheck(g, 'S'), true);
+  const rook = P(g, 'E', 'torre');
+  useOk(g, 'S', { item: 'paralisi', id: rook.id });
+  assert.strictEqual(rook.frozen, true);
+  assert.strictEqual(T.inCheck(g, 'S'), false);
+  assert.strictEqual(g.turn, 'S');
+  const k = P(g, 'S', 're');
+  assert.strictEqual(T.move(g, 'S', k.id, 13, 6), null);
+  assert.strictEqual(g.turn, 'E');
+  assert.ok(Object.keys(T.legalMoves(g, 'E')).every((id) => id !== rook.id)); // non muove
+  const ke = P(g, 'E', 're'); const mk = T.legalMoves(g, 'E')[ke.id][0];
+  T.move(g, 'E', ke.id, mk.r, mk.c); // passa il suo turno
+  assert.strictEqual(rook.frozen, false);
+});
+
+t('Metamorfosi cambia il tipo di un proprio pezzo (non del Re né del compagno)', () => {
+  const g = withItems(bare([{ color: 'S', role: 'torre', type: 'fuoco', r: 8, c: 5 }, { color: 'W', role: 'torre', type: 'fuoco', r: 8, c: 2 }]), 'S', ['metamorfosi', 'metamorfosi', 'metamorfosi']);
+  assert.ok(T.useItem(g, 'S', { item: 'metamorfosi', id: P(g, 'W', 'torre').id, type: 'acqua' }));
+  assert.ok(T.useItem(g, 'S', { item: 'metamorfosi', id: P(g, 'S', 're').id, type: 'acqua' }));
+  assert.ok(T.useItem(g, 'S', { item: 'metamorfosi', id: P(g, 'S', 'torre').id, type: 'fuoco' })); // stesso tipo
+  useOk(g, 'S', { item: 'metamorfosi', id: P(g, 'S', 'torre').id, type: 'acqua' });
+  assert.strictEqual(P(g, 'S', 'torre').type, 'acqua');
+});
+
+t('Cambio scambia due propri pezzi; un alfiere non cambia colore di casella', () => {
+  const g = withItems(bare([
+    { color: 'S', role: 'alfiere', r: 8, c: 5 }, { color: 'S', role: 'torre', r: 9, c: 6 }, { color: 'S', role: 'torre', r: 9, c: 5 },
+  ]), 'S', ['cambio', 'cambio', 'cambio']);
+  const b = P(g, 'S', 'alfiere'); const rooks = Object.values(g.pieces).filter((p) => p.alive && p.color === 'S' && p.role === 'torre');
+  // (8,5) e (9,6) stesso colore (13 e 15, entrambi dispari) -> ok; (8,5) e (9,5) colori diversi -> no
+  assert.ok(T.useItem(g, 'S', { item: 'cambio', a: b.id, b: rooks.find((r) => r.c === 5).id }));
+  useOk(g, 'S', { item: 'cambio', a: b.id, b: rooks.find((r) => r.c === 6).id });
+  assert.strictEqual(b.r, 9); assert.strictEqual(b.c, 6);
+});
+
+t('Revitalizzante: riporta un pezzo caduto nelle proprie prime due file con metà HP (pedone sulla seconda fila)', () => {
+  const g = withItems(bare([{ color: 'W', role: 'regina', hp: 10, r: 8, c: 8 }]), 'W', []);
+  const q = P(g, 'W', 'regina'); q.alive = false; g.graveyard.W.push(q.id);
+  g.items.W = ['revitalizzante', 'revitalizzante'];
+  g.turn = 'W';
+  assert.ok(T.useItem(g, 'W', { item: 'revitalizzante', id: q.id, r: 6, c: 5 })); // non è casa del Blu
+  assert.ok(T.useItem(g, 'W', { item: 'revitalizzante', id: q.id, r: 5, c: 3 })); // terza fila
+  useOk(g, 'W', { item: 'revitalizzante', id: q.id, r: 5, c: 1 });
+  assert.strictEqual(q.alive, true); assert.strictEqual(q.hp, 5);
+  assert.deepStrictEqual(g.graveyard.W, []);
+});
+
+t('Pietra Evolutiva: il pedone che promuove sceglie il ruolo (consuma la Pietra); senza Pietra diventa Cavallo', () => {
+  const g = withItems(bare([{ color: 'S', role: 'pedone', r: 4, c: 5 }]), 'S', ['pietra']);
+  const p = P(g, 'S', 'pedone');
+  assert.strictEqual(T.move(g, 'S', p.id, 3, 5), null);
+  assert.ok(g.pending); assert.strictEqual(g.turn, 'S');
+  assert.ok(T.move(g, 'S', P(g, 'S', 're').id, 13, 6)); // prima la scelta
+  assert.ok(T.choosePromotion(g, 'S', 'drago'));
+  assert.strictEqual(T.choosePromotion(g, 'S', 'regina'), null);
+  assert.strictEqual(p.role, 'regina'); assert.strictEqual(p.hp, 10);
+  assert.deepStrictEqual(g.items.S, []);
+  assert.strictEqual(g.turn, 'E');
+});
+
+t('sotto scacco senza mosse ma con uno strumento che lo salva: non è matto, deve usare lo strumento', () => {
+  const g = bare([{ color: 'N', role: 'torre', r: 13, c: 10, hp: 8 }, { color: 'N', role: 'torre', r: 12, c: 10, hp: 8 }]);
+  g.items.S = ['paralisi'];
+  g.turn = 'N';
+  const kn = P(g, 'N', 're'); const mn = T.legalMoves(g, 'N')[kn.id][0];
+  T.move(g, 'N', kn.id, mn.r, mn.c);
+  assert.strictEqual(g.alive.S, true); // la Paralisi lo può salvare
+  assert.strictEqual(g.turn, 'S');
+  assert.strictEqual(T.inCheck(g, 'S'), true);
+  assert.strictEqual(Object.keys(T.legalMoves(g, 'S')).length, 0);
+  assert.strictEqual(T.useItem(g, 'S', { item: 'paralisi', id: P(g, 'N', 'torre').id === undefined ? '' : Object.values(g.pieces).find((p) => p.alive && p.color === 'N' && p.r === 13 && p.c === 10).id }), null);
+  assert.ok(Object.keys(T.legalMoves(g, 'S')).length > 0);
+  // senza strumenti è matto: eliminato
+  const h = bare([{ color: 'N', role: 'torre', r: 13, c: 10, hp: 8 }, { color: 'N', role: 'torre', r: 12, c: 10, hp: 8 }]);
+  h.turn = 'N';
+  const k2 = P(h, 'N', 're'); const m2 = T.legalMoves(h, 'N')[k2.id][0];
+  T.move(h, 'N', k2.id, m2.r, m2.c);
+  assert.strictEqual(h.alive.S, false);
+});
+
+t('partite complete a caso con draft e strumenti: nessun errore e turno sempre valido', () => {
+  for (let n = 0; n < 10; n++) {
+    const g = T.newGame({ randomTypes: n % 2 === 0 });
+    let plies = 0;
+    while (g.phase !== 'play' && plies++ < 200) {
+      if (g.phase === 'draft') {
+        const seat = g.turn;
+        const untyped = Object.values(g.pieces).filter((p) => p.color === seat && p.role !== 're' && !p.type);
+        const cnt = T.typeCounts(g, seat);
+        const types = S.TYPES.filter((x) => cnt[x] < 2);
+        assert.strictEqual(T.draftPick(g, seat, untyped[0].id, types[Math.floor(Math.random() * types.length)]), null);
+      } else {
+        const seat = T.itemsSeat(g);
+        const pool = S.ITEM_IDS.slice().sort(() => Math.random() - 0.5);
+        const kit = [];
+        for (const id of pool) { if (kit.length < 3 && kit.filter((x) => x === id).length < S.itemMax(id)) kit.push(id); }
+        assert.strictEqual(T.setItems(g, seat, kit), null);
+      }
+    }
+    assert.strictEqual(g.phase, 'play');
+    plies = 0;
+    while (g.phase === 'play' && plies < 1200) {
+      const seat = g.turn;
+      if (g.pending) { assert.strictEqual(T.choosePromotion(g, seat, 'regina'), null); plies++; continue; }
+      const lm = T.legalMoves(g, seat);
+      // a volte prova a usare uno strumento a caso
+      if (g.items[seat].length && Math.random() < 0.15) {
+        const item = g.items[seat][0];
+        const mine = Object.values(g.pieces).filter((p) => p.alive && p.color === seat);
+        const foes = Object.values(g.pieces).filter((p) => p.alive && T.teamOf(p.color) !== T.teamOf(seat));
+        const pick = (a) => a[Math.floor(Math.random() * a.length)];
+        const a = { item, id: pick(item === 'bomba' || item === 'paralisi' ? foes : mine).id, type: pick(S.TYPES), a: pick(mine).id, b: pick(mine).id };
+        if (item === 'revitalizzante') { const gy = g.graveyard[seat]; if (!gy.length) { /* niente */ } else { a.id = gy[0]; a.r = 12; a.c = 5; } }
+        T.useItem(g, seat, a); // può fallire: va bene
+        if (g.phase !== 'play') break;
+        if (g.turn !== seat) { plies++; continue; }
+      }
+      const lm2 = T.legalMoves(g, seat);
+      const ids = Object.keys(lm2);
+      if (!ids.length) {
+        // sotto scacco con uno strumento che lo salva: li prova tutti, come fa il motore per decidere se è matto
+        let done = false;
+        const live = Object.values(g.pieces).filter((p) => p.alive);
+        for (const item of g.items[seat].slice()) {
+          if (done) break;
+          if (item === 'cambio') { for (const x of live) for (const y of live) if (!done && x.id < y.id && T.useItem(g, seat, { item, a: x.id, b: y.id }) === null) done = true; }
+          else if (item === 'revitalizzante') { for (const id of g.graveyard[seat].slice()) for (let r = 0; r < 14; r++) for (let c = 0; c < 14; c++) if (!done && T.inb(r, c) && T.useItem(g, seat, { item, id, r, c }) === null) done = true; }
+          else for (const t2 of live) if (!done && T.useItem(g, seat, { item, id: t2.id, type: 'fuoco' }) === null) done = true;
+        }
+        assert.ok(done || g.turn !== seat || g.phase !== 'play', 'turno bloccato senza mosse né strumenti');
+        plies++; if (!done) break; else continue;
+      }
+      const id = ids[Math.floor(Math.random() * ids.length)];
+      const m = lm2[id][Math.floor(Math.random() * lm2[id].length)];
+      assert.strictEqual(T.move(g, seat, id, m.r, m.c), null);
+      void lm;
       plies++;
     }
   }

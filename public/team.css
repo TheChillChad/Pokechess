@@ -49,3 +49,29 @@
 html[data-theme=light] .tm-top{background:rgba(244,241,234,.92)}
 html[data-theme=light] #tmBoard .sq:not(.void){box-shadow:inset 0 0 0 .5px rgba(0,0,0,.16)}
 html[data-theme=light] .tm-chip.now{background:#fff}
+
+/* ---- passo 2: setup, draft, strumenti ---- */
+.tm-setup{display:flex;flex-direction:column;gap:10px;padding:14px 4px}
+.tm-setup h2{margin:0}
+.tm-setup .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;font-size:1rem}
+.tm-setup .btn small{opacity:.75;font-size:.8rem;font-weight:400}
+.tm-panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-left:5px solid var(--tc,#888);border-radius:12px;padding:10px;margin:8px 0}
+.tm-panel.team-S{--tc:#D8493B}.tm-panel.team-W{--tc:#3B6FD8}.tm-panel.team-N{--tc:#E2B007}.tm-panel.team-E{--tc:#3E9B54}
+.tm-panel h3{margin:0 0 8px;font-size:.95rem}
+.tm-panel h3 small{font-weight:400;opacity:.75}
+.tm-chips,.tm-types,.tm-items{display:flex;flex-wrap:wrap;gap:6px}
+.tm-pc,.tm-ty,.tm-it{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:.85rem;cursor:pointer;min-height:40px}
+.tm-pc img,.tm-ty img{width:26px;height:26px}
+.tm-pc.on,.tm-it.on{outline:2px solid var(--tc,#fff);background:rgba(255,255,255,.18)}
+.tm-ty small{opacity:.7}
+.tm-ty:disabled,.tm-it:disabled{opacity:.35;cursor:not-allowed}
+.tm-it i{font-style:normal;font-size:1.2rem}
+.tm-it em{font-style:normal;font-size:.7rem;opacity:.8;background:rgba(255,255,255,.15);border-radius:6px;padding:1px 5px}
+.tm-it.stone{cursor:default;opacity:.8}
+.tm-row{display:flex;gap:8px;margin-top:8px}
+.tm-row .btn{flex:1}
+.tm-warn{margin:0 0 8px;font-weight:700;color:#ffb4a8}
+#tmBoard .dmg.sh{background:#2a7fb8;color:#fff}
+html[data-theme=light] .tm-panel{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.15)}
+html[data-theme=light] .tm-pc,html[data-theme=light] .tm-ty,html[data-theme=light] .tm-it{background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.2)}
+html[data-theme=light] .tm-warn{color:#b3261e}
