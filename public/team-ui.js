@@ -102,11 +102,11 @@
     const seatCard = (x) => {
       const p = net.seats[x];
       const free = !p;
-      return `<div class="tm-seat team-${x}${x === net.you ? ' me' : ''}"><i class="tm-dot"></i><b>${SEAT_NAME(x)}</b><span>${free ? 'libero' : esc(p.name || 'Giocatore')}${x === net.you ? ' (tu)' : ''}${!free && !p.online ? ' ⚪' : ''}</span>${free ? `<button class="btn" type="button" data-tm="sit" data-seat="${x}">Siediti qui</button>` : ''}</div>`;
+      return `<div class="tm-seat team-${x}${x === net.you ? ' me' : ''}"><i class="tm-dot"></i><b>${SEAT_NAME(x)}</b><span>${free ? 'libero' : p.bot ? '🤖 Computer' : esc(p.name || 'Giocatore')}${x === net.you ? ' (tu)' : ''}${!free && !p.online ? ' ⚪' : ''}</span>${free ? `<button class="btn" type="button" data-tm="sit" data-seat="${x}">Siediti qui</button>${net.host ? `<button class="btn" type="button" data-tm="bot" data-seat="${x}">🤖 Bot</button>` : ''}` : p.bot && net.host ? `<button class="btn" type="button" data-tm="unbot" data-seat="${x}">Togli</button>` : ''}</div>`;
     };
     const teams = ['A', 'B'].map((tm) => `<div class="tm-team"><span>${T.TEAM_NAME[tm]}</span><div class="tm-seats">${T.TURN_ORDER.filter((x) => T.teamOf(x) === tm).map(seatCard).join('')}</div></div>`).join('');
     const host = net.host
-      ? `<div class="tm-row"><button class="btn primary" type="button" data-tm="go" data-mode="draft"${full ? '' : ' disabled'}>🎯 Inizia con draft</button><button class="btn" type="button" data-tm="go" data-mode="random"${full ? '' : ' disabled'}>🎲 Tipi a caso</button></div>${full ? '' : '<p class="tm-hint">Servono 4 giocatori per iniziare.</p>'}`
+      ? `${full ? '' : '<div class="tm-row"><button class="btn" type="button" data-tm="bot" data-seat="all">🤖 Riempi con bot</button></div>'}<div class="tm-row"><button class="btn primary" type="button" data-tm="go" data-mode="draft"${full ? '' : ' disabled'}>🎯 Inizia con draft</button><button class="btn" type="button" data-tm="go" data-mode="random"${full ? '' : ' disabled'}>🎲 Tipi a caso</button></div>${full ? '' : '<p class="tm-hint">Servono 4 giocatori per iniziare.</p>'}`
       : '<p class="tm-hint">Aspetta che chi ha creato la stanza avvii la partita.</p>';
     return `${topBar()}<div class="tm-main"><div class="tm-setup"><h2>Stanza <span class="tm-code">${net.code}</span></h2><p>Manda questo link agli amici. Le squadre sono Rosso + Blu contro Giallo + Verde: puoi cambiare posto toccando «Siediti qui».</p><div class="tm-invite"><input readonly value="${esc(link)}" aria-label="Link"><button class="btn" type="button" data-tm="copy">Copia link</button>${navigator.share ? '<button class="btn" type="button" data-tm="share">Condividi</button>' : ''}</div>${teams}${host}</div>${chatHtml()}<div class="tm-actions"><button class="btn" type="button" data-tm="leave">Lascia la stanza</button></div></div>`;
   }
@@ -351,6 +351,8 @@
       else if (a === 'online') createNet();
       else if (a === 'local') { setup = 'local'; render(); }
       else if (a === 'sit') sock.emit('tmSit', { seat: b.dataset.seat });
+      else if (a === 'bot') sock.emit('tmBot', { seat: b.dataset.seat, on: true });
+      else if (a === 'unbot') sock.emit('tmBot', { seat: b.dataset.seat, on: false });
       else if (a === 'go') sock.emit('tmStart', { mode: b.dataset.mode });
       else if (a === 'leave') leaveNet(false);
       else if (a === 'copy') { const link = location.origin + location.pathname + '?squadre=' + net.code; const done = () => toast('Link copiato'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, () => toast(link)); else toast(link); }

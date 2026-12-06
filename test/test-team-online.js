@@ -105,6 +105,30 @@ async function test(name, fn) {
     assert.ok(r.error);
   });
 
+  await test('l\'host riempie i posti con bot e la partita va avanti da sola', async () => {
+    const h = client('tok-hhhhhhhh');
+    const r = await ask(h, 'tmCreate', { token: h.token, name: 'Host' });
+    const nb = client('tok-nnnnnnnn');
+    await ask(nb, 'tmJoin', { code: r.code, token: nb.token, name: 'Altro' });
+    nb.emit('tmBot', { seat: 'all' }); await wait(150);
+    assert.ok(nb.errs.length); // non è l'host
+    h.emit('tmBot', { seat: 'all' }); await wait(150);
+    assert.ok(h.state.seats.W.bot && h.state.seats.N.bot); assert.ok(!h.state.seats.E.bot);
+    h.emit('tmBot', { seat: 'W', on: false }); await wait(100);
+    assert.strictEqual(h.state.seats.W, null);
+    h.emit('tmBot', { seat: 'W', on: true }); await wait(100);
+    h.emit('tmStart', { mode: 'random' }); await wait(200);
+    assert.strictEqual(h.state.game.phase, 'items');
+    h.emit('tmDo', { kind: 'items', list: ['pozione', 'bomba', 'scudo'] });
+    nb.emit('tmDo', { kind: 'items', list: ['pozione', 'bomba', 'scudo'] });
+    await wait(300);
+    assert.strictEqual(h.state.game.phase, 'items'); // tocca ai bot
+    await wait(2500);
+    assert.strictEqual(h.state.game.phase, 'play');
+    assert.ok(['S', 'E'].includes(h.state.game.turn) || h.state.game.ply >= 0);
+    h.close(); nb.close();
+  });
+
   cs.forEach((s) => s.close());
   srv.kill();
   console.log(`\n${passed} test passati`);

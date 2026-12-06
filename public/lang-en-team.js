@@ -35,6 +35,8 @@
     'Chi non ha mosse ma non è sotto scacco (stallo) salta il turno.': 'A player with no moves who is not in check (stalemate) skips the turn.',
     'Versione in prova: si gioca in 4 passandosi il telefono, i tipi sono assegnati a caso e non ci sono ancora strumenti.': 'Beta version: four players pass the phone around, types are assigned at random and there are no items yet.',
     'Ok': 'OK',
+    '🤖 Bot': '🤖 Bot', '🤖 Riempi con bot': '🤖 Fill with bots', '🤖 Computer': '🤖 Computer', 'Togli': 'Remove',
+    'Solo chi ha creato la stanza può gestire i bot': 'Only the room creator can manage bots',
     '2 contro 2 (in prova)': '2 vs 2 (beta)',
     'Rosso e Blu contro Giallo e Verde.': 'Red and Blue against Yellow and Green.',
     '🌐 Online con 3 amici': '🌐 Online with 3 friends',

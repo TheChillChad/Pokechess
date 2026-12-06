@@ -1,5 +1,6 @@
 // Stanze online del 2 contro 2 (4 posti). Il motore è public/team.js, lo stesso del client.
 const T = require('./public/team.js');
+const Bot = require('./team-bot.js');
 
 const rooms = new Map();
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -21,7 +22,7 @@ function newCode() {
 // vista di un posto: gli strumenti degli altri restano nascosti mentre si scelgono
 function view(room, seat) {
   const seats = {};
-  for (const s of SEAT_ORDER) { const p = room.seats[s]; seats[s] = p ? { name: p.name || '', online: !!p.sid } : null; }
+  for (const s of SEAT_ORDER) { const p = room.seats[s]; seats[s] = p ? { name: p.bot ? 'Bot' : p.name || '', online: p.bot ? true : !!p.sid, bot: !!p.bot } : null; }
   let game = null;
   if (room.game) {
     game = JSON.parse(JSON.stringify(room.game));
@@ -29,6 +30,27 @@ function view(room, seat) {
     if (game.phase === 'items') for (const s of SEAT_ORDER) if (s !== seat) game.items[s] = [];
   }
   return { code: room.code, you: seat, host: room.seats[seat] && room.seats[seat].token === room.hostToken, mode: room.mode, seats, game };
+}
+
+// i bot giocano con un po' di ritardo; si fermano se non c'è nessun umano collegato
+function botSeat(room) {
+  const g = room.game;
+  if (!g || g.phase === 'over') return null;
+  const seat = g.phase === 'items' ? T.itemsSeat(g) : g.turn;
+  const p = seat && room.seats[seat];
+  return p && p.bot && Bot.needsAction(g, seat) ? seat : null;
+}
+function scheduleBots(io, room, broadcast) {
+  if (room.botTimer || !botSeat(room)) return;
+  if (!Object.values(room.seats).some((p) => p && !p.bot && p.sid)) return;
+  const play = room.game.phase === 'play';
+  room.botTimer = setTimeout(() => {
+    room.botTimer = null;
+    if (!rooms.has(room.code)) return;
+    const seat = botSeat(room);
+    if (seat) { try { const err = Bot.act(room.game, seat); if (err) console.error('Bot 2v2:', err); } catch (e) { console.error(e); } }
+    broadcast(room);
+  }, play ? 800 + Math.random() * 700 : 350 + Math.random() * 250);
 }
 
 function attach(io, socket) {
@@ -41,6 +63,7 @@ function attach(io, socket) {
       const p = room.seats[s];
       if (p && p.sid) io.to(p.sid).emit('tmState', view(room, s));
     }
+    scheduleBots(io, room, broadcast);
   }
   function sit(room, seat, token, name) {
     const old = room.seats[seat];
@@ -87,6 +110,20 @@ function attach(io, socket) {
     room.seats[d.seat] = me;
     socket.data.tseat = d.seat;
     socket.emit('tmChatAll', chatOf(room, d.seat));
+    broadcast(room);
+  });
+
+  // l'host riempie i posti liberi con il computer (o li libera)
+  socket.on('tmBot', (d) => {
+    const room = roomOf(), seat = seatOf();
+    if (!room || !seat || room.game || !d) return;
+    const me = room.seats[seat];
+    if (!me || me.token !== room.hostToken) return socket.emit('errore', 'Solo chi ha creato la stanza può gestire i bot');
+    const targets = d.seat === 'all' ? SEAT_ORDER : SEAT_ORDER.includes(d.seat) ? [d.seat] : [];
+    for (const s of targets) {
+      if (d.on === false) { if (room.seats[s] && room.seats[s].bot) room.seats[s] = null; }
+      else if (!room.seats[s]) room.seats[s] = { token: null, sid: null, name: 'Bot', bot: true };
+    }
     broadcast(room);
   });
 
@@ -163,8 +200,8 @@ function attach(io, socket) {
     if (!room.game) {
       const wasHost = room.seats[seat] && room.seats[seat].token === room.hostToken;
       room.seats[seat] = null;
-      const rest = SEAT_ORDER.filter((s) => room.seats[s]);
-      if (!rest.length) { rooms.delete(room.code); return; }
+      const rest = SEAT_ORDER.filter((s) => room.seats[s] && !room.seats[s].bot);
+      if (!rest.length) { clearTimeout(room.botTimer); rooms.delete(room.code); return; }
       if (wasHost) room.hostToken = room.seats[rest[0]].token;
       broadcast(room);
     } else {
@@ -184,7 +221,7 @@ function attach(io, socket) {
 
 function sweep() {
   const limit = Date.now() - 6 * 3600 * 1000;
-  for (const [code, room] of rooms) if (room.touched < limit) rooms.delete(code);
+  for (const [code, room] of rooms) if (room.touched < limit) { clearTimeout(room.botTimer); rooms.delete(code); }
 }
 
 module.exports = { attach, sweep, rooms };
