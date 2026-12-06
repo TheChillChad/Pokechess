@@ -9,6 +9,7 @@ const Scalata = require('./public/scalata.js');
 const Sh = require('./public/shared.js');
 const Survival = require('./public/survival.js');
 const Puzzles = require('./public/puzzles.js');
+const TeamServer = require('./team-server.js');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -134,6 +135,7 @@ function seat(room, socket, color, token, name) {
 }
 
 io.on('connection', (socket) => {
+  TeamServer.attach(io, socket);
   socket.on('create', (data, cb) => {
     cb = typeof cb === 'function' ? cb : () => {};
     if (!data || !validToken(data.token)) return cb({ error: 'Richiesta non valida' });
@@ -438,6 +440,7 @@ io.on('connection', (socket) => {
 setInterval(() => {
   const limit = Date.now() - 6 * 3600 * 1000;
   for (const [code, room] of rooms) if (room.touched < limit) rooms.delete(code);
+  TeamServer.sweep();
 }, 10 * 60 * 1000).unref();
 
 httpServer.listen(PORT, () => console.log(`EleMate in ascolto su http://localhost:${PORT}`));

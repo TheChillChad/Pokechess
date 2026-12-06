@@ -75,3 +75,25 @@ html[data-theme=light] .tm-chip.now{background:#fff}
 html[data-theme=light] .tm-panel{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.15)}
 html[data-theme=light] .tm-pc,html[data-theme=light] .tm-ty,html[data-theme=light] .tm-it{background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.2)}
 html[data-theme=light] .tm-warn{color:#b3261e}
+
+/* ---- online: sala d'attesa, chat ---- */
+.tm-code{font-family:ui-monospace,monospace;letter-spacing:.15em;background:rgba(255,255,255,.12);border-radius:8px;padding:1px 8px}
+.tm-invite{display:flex;gap:6px;flex-wrap:wrap}
+.tm-invite input{flex:1 1 160px;min-width:0;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:inherit;font:inherit;font-size:.8rem}
+.tm-seats{display:flex;flex-direction:column;gap:6px;flex:1}
+.tm-seat{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:2px solid transparent;background:var(--glass,rgba(255,255,255,.06));flex-wrap:wrap}
+.tm-seat.me{border-color:var(--team)}
+.tm-seat span{flex:1;color:var(--mute)}
+.tm-seat .btn{padding:6px 10px;min-height:0}
+.tm-you{display:block;font-style:normal;font-weight:800;color:#ffd54a;margin-top:2px}
+.tm-pl{display:block;opacity:.9}
+.tm-chat{margin:12px 0 0;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px;background:rgba(255,255,255,.05)}
+.tm-chat h3{margin:0 0 6px;font-size:.9rem}
+.tm-chat ul{list-style:none;margin:0 0 8px;padding:0;max-height:150px;overflow-y:auto;font-size:.85rem}
+.tm-chat li{padding:2px 0;display:flex;gap:5px;align-items:baseline}
+.tm-chat form{display:flex;gap:6px}
+.tm-chat input{flex:1;min-width:0;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:inherit;font:inherit}
+.tm-chat .btn{padding:8px 12px;min-height:0}
+html[data-theme=light] .tm-code,html[data-theme=light] .tm-invite input,html[data-theme=light] .tm-chat input{background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.2)}
+html[data-theme=light] .tm-chat{border-color:rgba(0,0,0,.15);background:rgba(0,0,0,.03)}
+html[data-theme=light] .tm-you{color:#a06a00}

@@ -3,6 +3,7 @@
   const CFG = window.GAME_CONFIG;
   const $ = (s) => document.querySelector(s);
   const socket = io();
+  window.EMSocket = socket; // lo usa anche la modalità 2 contro 2 (team-ui.js)
 
   let S = null;            // ultimo stato ricevuto dal server
   let roomCode = null;
